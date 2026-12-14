@@ -179,3 +179,8 @@ ScenarioAI focuses on **Template A – Test Scenario Design**. It generates stru
 ## License
 
 Add your chosen open-source license before publishing the repository.
+
+
+## Jira Cloud integration
+
+The existing ScenarioAI dashboard now includes a Jira Integration panel beneath the generated-scenarios export controls. Configure the OAuth credentials and token-encryption key using `backend/.env.example` and follow `backend/backend__README.md` → **Jira Cloud Integration Setup**. The OAuth callback must exactly match the URL registered in the Atlassian Developer Console.

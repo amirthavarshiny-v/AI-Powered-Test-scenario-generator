@@ -18,6 +18,12 @@ class HealthResponse(BaseModel):
     service: str
 
 
+class TestStep(BaseModel):
+    step_number: int = Field(ge=1)
+    action: str = Field(min_length=1)
+    expected_result: str = Field(min_length=1)
+
+
 class TestScenario(BaseModel):
     scenario_id: str = Field(
         description="Format: TS-MODULE-001"
@@ -38,6 +44,7 @@ class TestScenario(BaseModel):
     priority: Literal["Critical", "High", "Medium", "Low"]
     preconditions: list[str]
     test_data: list[str]
+    test_steps: list[TestStep] = Field(default_factory=list)
     expected_outcome: str
     dependencies_assumptions: list[str]
     automation_candidate: Literal[

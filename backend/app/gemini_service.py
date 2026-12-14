@@ -127,27 +127,19 @@ Test Scenario Design.
 
 STRICT RULES:
 
-1. Generate only high-level test scenarios.
-2. Do not generate detailed test cases or step-by-step instructions.
-3. Use only requirements and acceptance criteria explicitly
-   supported by the supplied document.
-4. Preserve requirement IDs and acceptance criteria IDs exactly.
-5. Do not invent requirement IDs, user stories or business rules.
-6. If a scenario cannot be linked to a specific requirement,
-   do not invent a requirement ID. Use "Not specified".
-7. Cover relevant Positive, Negative, Boundary, Security,
-   Usability, Integration and Recovery scenarios.
-8. Do not force every scenario type if the document does not
-   support it.
-9. Assign priorities based on the documented business and
-   security impact.
-10. Do not invent password limits, timeout values, error messages
-    or other unspecified behaviour.
-11. Record missing information and ambiguity in open_questions.
-12. Keep dependencies_assumptions separate from confirmed
-    requirements.
-13. Use scenario IDs in the format TS-MODULE-001,
-    TS-MODULE-002, and so on. Use a short module name.
+1. Generate high-level test scenarios AND concise, executable test steps for each scenario.
+2. For each scenario, provide test_steps as an ordered list. Every step must contain step_number, action, and expected_result.
+3. Each action must describe one clear tester action. Each expected_result must be observable and verifiable.
+4. Use only requirements and acceptance criteria explicitly supported by the supplied document. Where a practical action is necessary but its exact business rule is unspecified, state the assumption or unresolved detail in notes_open_questions; do not invent a numeric limit, policy, or system behavior.
+5. Preserve requirement IDs and acceptance criteria IDs exactly.
+6. Do not invent requirement IDs, user stories or business rules. If a scenario cannot be linked to a specific requirement, use "Not specified".
+7. Cover relevant Positive, Negative, Boundary, Security, Usability, Integration and Recovery scenarios where supported.
+8. Do not force every scenario type if the document does not support it.
+9. Assign priorities based on documented business and security impact.
+10. Do not invent password limits, timeout values, error messages or other unspecified behaviour.
+11. Record missing information and ambiguity in open_questions or notes_open_questions.
+12. Keep dependencies_assumptions separate from confirmed requirements.
+13. Use scenario IDs in the format TS-MODULE-001, TS-MODULE-002, and so on. Use a short module name.
 14. Avoid duplicate scenarios.
 15. The output must conform to the requested JSON schema.
 

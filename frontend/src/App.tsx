@@ -1,6 +1,8 @@
 
 
+
 import { useMemo, useState } from 'react'
+import JiraIntegration from './JiraIntegration'
 import {
   UploadCloud, FileText, Sparkles, ShieldCheck, X,
   ChevronDown, ChevronUp, Loader2, AlertCircle,
@@ -9,6 +11,12 @@ import {
 } from 'lucide-react'
 
 const API_URL = 'http://127.0.0.1:8000'
+
+interface TestStep {
+  step_number: number
+  action: string
+  expected_result: string
+}
 
 interface Scenario {
   scenario_id: string
@@ -20,6 +28,7 @@ interface Scenario {
   priority: string
   preconditions: string[]
   test_data: string[]
+  test_steps: TestStep[]
   expected_outcome: string
   dependencies_assumptions: string[]
   automation_candidate: string
@@ -45,11 +54,6 @@ interface GenerationResult {
   status: string
 }
 
-const scenarioTypes = [
-  'Positive', 'Negative', 'Boundary', 'Security',
-  'Usability', 'Integration', 'Recovery'
-]
-
 const priorities = ['Critical', 'High', 'Medium', 'Low']
 
 const automationOptions = ['Yes', 'No', 'To be assessed']
@@ -58,10 +62,23 @@ function App() {
   const [file, setFile] = useState<File | null>(null)
   const [loading, setLoading] = useState(false)
   const [exportingExcel, setExportingExcel] = useState(false)
-  const [exportingPDF, setExportingPDF] = useState(false)
+const [exportingCSV, setExportingCSV] = useState(false)
+const [exportingPDF, setExportingPDF] = useState(false)
+
+const [csvError, setCsvError] = useState('')
   const [pdfError, setPdfError] = useState('')
   const [exportError, setExportError] = useState('')
-  const [result, setResult] = useState<GenerationResult | null>(null)
+  const [result, setResult] = useState<GenerationResult | null>(() => {
+    try {
+      const pending = sessionStorage.getItem('scenarioai_jira_pending_result')
+      if (!pending) return null
+      sessionStorage.removeItem('scenarioai_jira_pending_result')
+      return JSON.parse(pending) as GenerationResult
+    } catch {
+      sessionStorage.removeItem('scenarioai_jira_pending_result')
+      return null
+    }
+  })
   const [error, setError] = useState('')
   const [expanded, setExpanded] = useState<string | null>(null)
   const [editing, setEditing] = useState<string | null>(null)
@@ -176,7 +193,7 @@ function App() {
   const updateScenario = (
     index: number,
     field: keyof Scenario,
-    value: string | string[]
+    value: string | string[] | TestStep[]
   ) => {
     setResult(previous => {
       if (!previous) return previous
@@ -221,6 +238,7 @@ function App() {
       priority: 'Medium',
       preconditions: [],
       test_data: [],
+      test_steps: [],
       expected_outcome: '',
       dependencies_assumptions: [],
       automation_candidate: 'To be assessed',
@@ -347,6 +365,64 @@ function App() {
       setExportingExcel(false)
     }
   }
+  // --------------------------------------------------
+// EXPORT CSV
+// --------------------------------------------------
+
+const exportCSV = async () => {
+  if (!result || validationErrors.length > 0 || exportingCSV) return
+
+  setExportingCSV(true)
+  setCsvError('')
+
+  const reviewedResult = {
+    ...result,
+    status: 'Reviewed',
+  }
+
+  try {
+    const response = await fetch(
+      `${API_URL}/api/scenarios/export/csv`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(reviewedResult),
+      }
+    )
+
+    if (!response.ok) {
+      let message = 'CSV export failed.'
+      try {
+        const data = await response.json()
+        message = data.detail || message
+      } catch {
+        // Keep default error message.
+      }
+      throw new Error(message)
+    }
+
+    const blob = await response.blob()
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+
+    link.href = url
+    link.download = 'ScenarioAI-Test-Scenarios.csv'
+
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  } catch (err) {
+    setCsvError(
+      err instanceof Error ? err.message : 'Unable to download CSV.'
+    )
+  } finally {
+    setExportingCSV(false)
+  }
+}
 
   // --------------------------------------------------
   // EXPORT PDF
@@ -925,7 +1001,7 @@ function App() {
                 <button
                   onClick={exportExcel}
                   disabled={validationErrors.length > 0 || exportingExcel}
-                  className="flex items-center gap-2 bg-[#a3c9a8] text-[#101810] px-4 py-2 rounded-lg text-sm font-semibold disabled:opacity-40"
+                  className="flex items-center gap-2 bg-[#a3c9a8] text-[#101810] px-4 py-2 rounded-lg text-sm font-semibold disabled:opacity-40 cursor-pointer"
                 >
                   {exportingExcel ? (
                     <>
@@ -939,11 +1015,27 @@ function App() {
                     </>
                   )}
                 </button>
-
+                  <button
+  onClick={exportCSV}
+  disabled={validationErrors.length > 0 || exportingCSV}
+  className="flex items-center gap-2 border border-[#B9AA91] text-[#315B3B] px-4 py-2 rounded-lg text-sm disabled:opacity-40 cursor-pointer"
+>
+  {exportingCSV ? (
+    <>
+      <Loader2 size={17} className="animate-spin" />
+      Exporting CSV...
+    </>
+  ) : (
+    <>
+      <Download size={17} />
+      Export CSV
+    </>
+  )}
+</button>
                 <button
                   onClick={exportPDF}
                   disabled={validationErrors.length > 0 || exportingPDF}
-                  className="flex items-center gap-2 border border-[#344638] text-[#a3c9a8] px-4 py-2 rounded-lg text-sm disabled:opacity-40"
+                  className="flex items-center gap-2 border border-[#344638] text-[#a3c9a8] px-4 py-2 rounded-lg text-sm disabled:opacity-40 cursor-pointer"
                 >
                   {exportingPDF ? (
                     <>
@@ -960,6 +1052,8 @@ function App() {
               </div>
             </div>
 
+            <JiraIntegration result={result} />
+
             {pdfError && (
               <p className="text-sm text-red-400 mt-3">
                 {pdfError}
@@ -971,6 +1065,11 @@ function App() {
                 {exportError}
               </p>
             )}
+            {csvError && (
+  <p className="text-sm text-red-400 mt-3">
+    {csvError}
+  </p>
+)}
 
 <div
   className="rounded-xl p-5"
@@ -1017,7 +1116,7 @@ function App() {
 
               <button
                 onClick={addScenario}
-                className="flex items-center gap-2 bg-[#a3c9a8] text-[#101810] px-4 py-2.5 rounded-lg text-sm font-semibold"
+                className="flex items-center gap-2 bg-[#a3c9a8] text-[#101810] px-4 py-2.5 rounded-lg text-sm font-semibold cursor-pointer"
               >
                 <Plus size={17} />
                 Add Scenario
@@ -1046,7 +1145,7 @@ function App() {
           onClick={() =>
             setExpanded(isExpanded ? null : scenario.scenario_id)
           }
-          className="flex-1 min-w-0 text-left"
+          className="flex-1 min-w-0 text-left cursor-pointer"
         >
           <p className="text-xs text-[#315B3B] mb-2">
             {scenario.scenario_id || 'Missing ID'}
@@ -1061,7 +1160,7 @@ function App() {
               {scenario.priority}
             </span>
 
-            <span className="text-xs px-3 py-1 rounded-full bg-[#D6C8B3] text-[#26352B]">
+            <span className="text-xs px-3 py-1 rounded-full bg-[#D6C8B3] text-[#26352B] cursor-pointer">
               {scenario.scenario_type}
             </span>
           </div>
@@ -1073,7 +1172,7 @@ function App() {
               setExpanded(scenario.scenario_id)
               setEditing(isEditing ? null : scenario.scenario_id)
             }}
-            className="text-[#315B3B] p-2"
+            className="text-[#315B3B] p-2 cursor-pointer"
             aria-label="Edit scenario"
           >
             <Pencil size={17} />
@@ -1081,7 +1180,7 @@ function App() {
 
           <button
             onClick={() => deleteScenario(index)}
-            className="text-red-800 p-2"
+            className="text-red-800 p-2 cursor-pointer"
             aria-label="Delete scenario"
           >
             <Trash2 size={17} />
@@ -1091,7 +1190,7 @@ function App() {
             onClick={() =>
               setExpanded(isExpanded ? null : scenario.scenario_id)
             }
-            className="text-[#315B3B] p-2"
+            className="text-[#315B3B] p-2 cursor-pointer"
             aria-label="Expand scenario"
           >
             {isExpanded ? <ChevronUp /> : <ChevronDown />}
@@ -1175,6 +1274,26 @@ function App() {
                 value => updateScenario(index, 'test_data', value)
               )}
 
+              <div className="space-y-3 rounded-xl border border-[#344638] p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <strong>Executable Test Steps</strong>
+                  <button
+                    type="button"
+                    onClick={() => updateScenario(index, 'test_steps', [...(scenario.test_steps || []), { step_number: (scenario.test_steps || []).length + 1, action: '', expected_result: '' }])}
+                    className="rounded-lg border border-[#607b65] px-3 py-1.5 text-sm text-[#315B3B]"
+                  >Add step</button>
+                </div>
+                {(scenario.test_steps || []).length === 0 && <p className="text-sm text-[#6b7c70]">No test steps generated. Add steps before sending this scenario to QA.</p>}
+                {(scenario.test_steps || []).map((step, stepIndex) => (
+                  <div key={stepIndex} className="grid gap-2 rounded-lg bg-[#f3f6f3] p-3 sm:grid-cols-[44px_1fr_1fr_auto]">
+                    <div className="pt-2 text-sm font-semibold">{stepIndex + 1}.</div>
+                    <label className="space-y-1 text-sm"><span>Tester action</span><textarea value={step.action} onChange={e => updateScenario(index, 'test_steps', (scenario.test_steps || []).map((item, i) => i === stepIndex ? { ...item, step_number: stepIndex + 1, action: e.target.value } : { ...item, step_number: i + 1 }))} rows={3} className="w-full rounded-lg border border-[#cbd8ce] bg-white p-2 text-[#18251c]" /></label>
+                    <label className="space-y-1 text-sm"><span>Expected result</span><textarea value={step.expected_result} onChange={e => updateScenario(index, 'test_steps', (scenario.test_steps || []).map((item, i) => i === stepIndex ? { ...item, step_number: stepIndex + 1, expected_result: e.target.value } : { ...item, step_number: i + 1 }))} rows={3} className="w-full rounded-lg border border-[#cbd8ce] bg-white p-2 text-[#18251c]" /></label>
+                    <button type="button" onClick={() => updateScenario(index, 'test_steps', (scenario.test_steps || []).filter((_, i) => i !== stepIndex).map((item, i) => ({ ...item, step_number: i + 1 })))} className="self-start rounded-lg px-2 py-1 text-sm text-red-700">Remove</button>
+                  </div>
+                ))}
+              </div>
+
               {arrayField(
                 'Dependencies / Assumptions',
                 scenario.dependencies_assumptions,
@@ -1193,6 +1312,16 @@ function App() {
               <p><strong>Requirement ID:</strong> {scenario.requirement_id}</p>
               <p><strong>Related User Story / AC:</strong> {scenario.related_user_story_or_ac}</p>
               <p><strong>Expected Outcome:</strong> {scenario.expected_outcome}</p>
+
+              <div className="space-y-2">
+                <strong>Test Steps:</strong>
+                {(scenario.test_steps || []).length ? (scenario.test_steps || []).map((step, stepIndex) => (
+                  <div key={stepIndex} className="rounded-lg border border-[#d5dfd7] p-3">
+                    <p className="font-semibold">Step {step.step_number || stepIndex + 1}: {step.action}</p>
+                    <p className="mt-1 text-sm"><strong>Expected result:</strong> {step.expected_result}</p>
+                  </div>
+                )) : <p className="text-sm text-[#6b7c70]">No test steps provided.</p>}
+              </div>
 
               <div>
                 <strong>Preconditions:</strong>

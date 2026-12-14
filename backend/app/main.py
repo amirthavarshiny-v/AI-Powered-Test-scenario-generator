@@ -1,5 +1,6 @@
 
-
+import csv
+from io import StringIO
 from io import BytesIO
 from pathlib import Path
 from datetime import datetime, timezone
@@ -34,6 +35,7 @@ from app.schemas import (
     HealthResponse,
     ScenarioGenerationResponse,
 )
+from app.jira_integration import router as jira_router
 
 MAX_FILE_SIZE = 10 * 1024 * 1024
 ALLOWED_EXTENSIONS = {".pdf", ".docx", ".txt"}
@@ -54,6 +56,8 @@ app.add_middleware(
     allow_methods=["GET", "POST", "PUT", "DELETE"],
     allow_headers=["*"],
 )
+
+app.include_router(jira_router)
 
 
 # --------------------------------------------------
@@ -121,6 +125,7 @@ def build_scenario_excel(result: ScenarioGenerationResponse):
         "Priority",
         "Preconditions",
         "Test Data",
+        "Test Steps",
         "Expected Outcome",
         "Dependencies / Assumptions",
         "Automation Candidate",
@@ -142,6 +147,10 @@ def build_scenario_excel(result: ScenarioGenerationResponse):
             scenario.priority,
             "\n".join(scenario.preconditions),
             "\n".join(scenario.test_data),
+            "\n".join(
+                f"{step.step_number}. Action: {step.action} | Expected: {step.expected_result}"
+                for step in scenario.test_steps
+            ),
             scenario.expected_outcome,
             "\n".join(scenario.dependencies_assumptions),
             scenario.automation_candidate,
@@ -361,6 +370,10 @@ def build_scenario_pdf(result: ScenarioGenerationResponse):
             ["Priority", scenario.priority],
             ["Preconditions", "\n".join(scenario.preconditions)],
             ["Test Data", "\n".join(scenario.test_data)],
+            ["Test Steps", "\n".join(
+                f"{step.step_number}. Action: {step.action} | Expected: {step.expected_result}"
+                for step in scenario.test_steps
+            ) or "Not generated"],
             ["Expected Outcome", scenario.expected_outcome],
             ["Dependencies / Assumptions", "\n".join(scenario.dependencies_assumptions)],
             ["Automation Candidate", scenario.automation_candidate],
@@ -614,6 +627,113 @@ async def export_scenarios_excel(result: ScenarioGenerationResponse):
         raise HTTPException(
             status_code=500,
             detail=f"Excel export failed: {str(exc)}",
+        ) from exc
+    
+# --------------------------------------------------
+# CSV EXPORT
+# --------------------------------------------------
+
+def csv_safe_cell(value):
+    """Protect against CSV formula injection."""
+    text = "" if value is None else str(value)
+
+    if text.startswith(("=", "+", "-", "@", "\t", "\r")):
+        return "'" + text
+
+    return text
+
+
+@app.post("/api/scenarios/export/csv")
+async def export_scenarios_to_csv(
+    result: ScenarioGenerationResponse,
+):
+    try:
+        output = StringIO(newline="")
+
+        headers = [
+            "Project / Product",
+            "Module / Feature",
+            "Requirement ID / Version",
+            "Review Status",
+            "Scenario ID",
+            "Scenario Title",
+            "Scenario Description",
+            "Requirement ID",
+            "Related User Story / AC",
+            "Scenario Type",
+            "Priority",
+            "Preconditions",
+            "Test Data",
+            "Test Steps",
+            "Expected Outcome",
+            "Dependencies / Assumptions",
+            "Automation Candidate",
+            "Notes / Open Questions",
+            "Project Open Questions",
+        ]
+
+        writer = csv.DictWriter(
+            output,
+            fieldnames=headers,
+            extrasaction="ignore"
+        )
+
+        writer.writeheader()
+
+        project_open_questions = "\n".join(
+            result.open_questions or []
+        )
+
+        for scenario in result.scenarios:
+            row = {
+                "Project / Product": result.project_product,
+                "Module / Feature": result.module_feature,
+                "Requirement ID / Version": result.requirement_id_version,
+                "Review Status": result.status,
+                "Scenario ID": scenario.scenario_id,
+                "Scenario Title": scenario.scenario_title,
+                "Scenario Description": scenario.scenario_description,
+                "Requirement ID": scenario.requirement_id,
+                "Related User Story / AC": scenario.related_user_story_or_ac,
+                "Scenario Type": scenario.scenario_type,
+                "Priority": scenario.priority,
+                "Preconditions": "\n".join(scenario.preconditions or []),
+                "Test Data": "\n".join(scenario.test_data or []),
+                "Test Steps": "\n".join(
+                    f"{step.step_number}. Action: {step.action} | Expected: {step.expected_result}"
+                    for step in scenario.test_steps
+                ),
+                "Expected Outcome": scenario.expected_outcome,
+                "Dependencies / Assumptions": "\n".join(
+                    scenario.dependencies_assumptions or []
+                ),
+                "Automation Candidate": scenario.automation_candidate,
+                "Notes / Open Questions": "\n".join(
+                    scenario.notes_open_questions or []
+                ),
+                "Project Open Questions": project_open_questions,
+            }
+
+            writer.writerow({
+                key: csv_safe_cell(value)
+                for key, value in row.items()
+            })
+
+        csv_bytes = output.getvalue().encode("utf-8-sig")
+
+        return StreamingResponse(
+            iter([csv_bytes]),
+            media_type="text/csv; charset=utf-8",
+            headers={
+                "Content-Disposition":
+                    'attachment; filename="ScenarioAI-Test-Scenarios.csv"'
+            },
+        )
+
+    except Exception as exc:
+        raise HTTPException(
+            status_code=500,
+            detail=f"CSV export failed: {exc}",
         ) from exc
 
 

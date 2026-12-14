@@ -6,3 +6,8 @@ pypdf
 python-docx
 google-genai
 python-dotenv
+httpx
+cryptography
+pymongo
+openpyxl
+reportlab

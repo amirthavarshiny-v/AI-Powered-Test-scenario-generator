@@ -163,3 +163,24 @@ Open the Swagger interface:
 http://127.0.0.1:8000/docs
 
 Use the available API operations to test the backend.
+
+
+## Jira Cloud Integration Setup
+
+ScenarioAI includes an embedded Jira Cloud integration. Configure OAuth 2.0 (3LO) before using it:
+
+1. Open the Atlassian Developer Console: https://developer.atlassian.com/console/
+2. Create an OAuth 2.0 integration and enable OAuth 2.0 (3LO).
+3. Set the callback URL to `http://127.0.0.1:8000/api/jira/callback` (it must exactly match `JIRA_REDIRECT_URI`).
+4. Add Jira API classic scopes: `read:jira-work`, `write:jira-work`, `manage:jira-configuration`, and `offline_access`.
+5. Copy the client ID and secret into `backend/.env`.
+6. Generate an encryption key with:
+
+   ```powershell
+   python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+   ```
+
+7. Set the generated value as `JIRA_TOKEN_ENCRYPTION_KEY`. Keep this key stable and secret; losing it prevents decrypting stored Jira tokens.
+8. Install updated dependencies with `pip install -r backend/requirements.txt`, then restart FastAPI.
+
+The connected Jira user must have permission to browse and create issues in the selected project. Creating a Jira project additionally requires the global **Administer Jira** permission. Jira credentials are encrypted before storage in MongoDB.
